@@ -16,8 +16,9 @@ namespace DMXVideoPlayer.Controls
         private LibVLC? _libVLC;
         private MediaPlayer? _mediaPlayer;
         private readonly object _lock = new object();
-        private uint _videoWidth = 1920;
-        private uint _videoHeight = 1080;
+        private uint _videoWidth;
+        private uint _videoHeight;
+        private double? _displayAspectRatio;
 
         public VideoView()
         {
@@ -31,45 +32,71 @@ namespace DMXVideoPlayer.Controls
             
             // Configure video callbacks BEFORE playing
             // This prevents VLC from opening an external window
-            lock (_lock)
-            {
-                _bitmap = new WriteableBitmap(
-                    new PixelSize((int)_videoWidth, (int)_videoHeight),
-                    new Vector(96, 96),
-                    PixelFormat.Bgra8888,
-                    AlphaFormat.Premul);
-            }
-
-            _mediaPlayer.SetVideoFormat("RV32", _videoWidth, _videoHeight, _videoWidth * 4);
+            _mediaPlayer.SetVideoFormatCallbacks(SetupVideoFormat, null);
             _mediaPlayer.SetVideoCallbacks(Lock, null, Display);
         }
 
-        private void OnVoutChanged(object? sender, MediaPlayerVoutEventArgs e)
+        /// <summary>
+        /// Reads the display aspect ratio of a parsed media. Must be called before playing it.
+        /// </summary>
+        public void UpdateAspectRatio(LibVLCSharp.Shared.Media media)
         {
-            if (_mediaPlayer == null || e.Count == 0) return;
+            double? aspectRatio = null;
 
-            // Wait a bit for video to start
-            System.Threading.Thread.Sleep(100);
-
-            Dispatcher.UIThread.Post(() =>
+            foreach (var track in media.Tracks)
             {
-                // Use fixed dimensions or get from pixel buffer callback
-                _videoWidth = 1920;
-                _videoHeight = 1080;
+                if (track.TrackType != TrackType.Video) continue;
 
-                lock (_lock)
-                {
-                    _bitmap = new WriteableBitmap(
-                        new PixelSize((int)_videoWidth, (int)_videoHeight),
-                        new Vector(96, 96),
-                        PixelFormat.Bgra8888,
-                        AlphaFormat.Premul);
-                }
+                var video = track.Data.Video;
+                if (video.Width == 0 || video.Height == 0) continue;
 
-                _mediaPlayer.SetVideoFormat("RV32", _videoWidth, _videoHeight, _videoWidth * 4);
-                _mediaPlayer.SetVideoCallbacks(Lock, null, Display);
-            });
+                var sampleAspectRatio = video.SarNum > 0 && video.SarDen > 0
+                    ? (double)video.SarNum / video.SarDen
+                    : 1.0;
+                var ratio = video.Width * sampleAspectRatio / video.Height;
+
+                var isQuarterTurned = video.Orientation is VideoOrientation.LeftTop
+                    or VideoOrientation.LeftBottom
+                    or VideoOrientation.RightTop
+                    or VideoOrientation.RightBottom;
+
+                aspectRatio = isQuarterTurned ? 1 / ratio : ratio;
+                break;
+            }
+
+            lock (_lock)
+            {
+                _displayAspectRatio = aspectRatio;
+            }
         }
+
+        private uint SetupVideoFormat(ref IntPtr opaque, IntPtr chroma, ref uint width, ref uint height, ref uint pitches, ref uint lines)
+        {
+            Marshal.Copy("RV32"u8.ToArray(), 0, chroma, 4);
+
+            // LibVLC recommends pitches and lines to be multiples of 32
+            var bufferWidth = AlignTo(width, 8);
+            var bufferHeight = AlignTo(height, 32);
+            pitches = bufferWidth * 4;
+            lines = bufferHeight;
+
+            lock (_lock)
+            {
+                _videoWidth = width;
+                _videoHeight = height;
+
+                _bitmap?.Dispose();
+                _bitmap = new WriteableBitmap(
+                    new PixelSize((int)bufferWidth, (int)bufferHeight),
+                    new Vector(96, 96),
+                    PixelFormat.Bgra8888,
+                    AlphaFormat.Opaque);
+            }
+
+            return 1;
+        }
+
+        private static uint AlignTo(uint value, uint alignment) => (value + alignment - 1) / alignment * alignment;
 
         private IntPtr Lock(IntPtr opaque, IntPtr planes)
         {
@@ -97,15 +124,12 @@ namespace DMXVideoPlayer.Controls
             {
                 if (_bitmap != null)
                 {
-                    var sourceRect = new Rect(0, 0, _bitmap.PixelSize.Width, _bitmap.PixelSize.Height);
-                    
-                    // Maintain aspect ratio
-                    var scaleX = Bounds.Width / _bitmap.PixelSize.Width;
-                    var scaleY = Bounds.Height / _bitmap.PixelSize.Height;
-                    var scale = Math.Min(scaleX, scaleY);
+                    var sourceRect = new Rect(0, 0, _videoWidth, _videoHeight);
 
-                    var scaledWidth = _bitmap.PixelSize.Width * scale;
-                    var scaledHeight = _bitmap.PixelSize.Height * scale;
+                    // Maintain aspect ratio
+                    var aspectRatio = _displayAspectRatio ?? (double)_videoWidth / _videoHeight;
+                    var scaledWidth = Math.Min(Bounds.Width, Bounds.Height * aspectRatio);
+                    var scaledHeight = scaledWidth / aspectRatio;
                     var x = (Bounds.Width - scaledWidth) / 2;
                     var y = (Bounds.Height - scaledHeight) / 2;
 

@@ -921,6 +921,7 @@ namespace DMXVideoPlayer.Views
 
                 _useHourFormat = TimeSpan.FromMilliseconds(_currentMedia.Duration).TotalHours >= 1;
 
+                _videoView?.UpdateAspectRatio(_currentMedia);
                 _mediaPlayer.Media = _currentMedia;
 
                 if (_volumeSlider != null)

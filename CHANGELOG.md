@@ -2,6 +2,20 @@
 
 All notable changes to DM-X Video Player will be documented in this file.
 
+## [1.7.1] - 2026-12-27
+
+### 🐛 Bug Fixes
+
+- fix ratio for vertical videos
+
+### 🔨 Dependency Upgrades
+
+- update Avalonia to 12.2.2
+- update FluentIcons.Avalonia.Fluent to 2.1.348
+- update LibVLCSharp to 3.10.2
+- update VideoLAN.LibVLC.Windows to 3.0.24
+- update Velopack to 1.2.161
+
 ## [1.7.0] - 2026-08-01
 
 ### ⭐ New Features
