@@ -47,6 +47,7 @@ vpk pack --packId DM-X-Video-Player `
 		 --packDir "bin\Release\net10.0-windows10.0.26100.0\win-x64\publish" `
 		 --mainExe "DM-X Video Player.exe" `
 		 --outputDir "Releases" `
+		 --runtime win-x64 `
 		 --icon "Assets\DMX-Video-Player.ico"
 ```
 

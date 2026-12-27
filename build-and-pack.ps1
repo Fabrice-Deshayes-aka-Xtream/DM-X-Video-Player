@@ -66,6 +66,7 @@ vpk pack --packId $PackId `
 		 --packDir $PublishDir `
 		 --mainExe $AppName `
 		 --outputDir $ReleasesDir `
+		 --runtime win-x64 `
 		 --icon "Assets\DMX-Video-Player.ico"
 
 if ($LASTEXITCODE -ne 0) {
